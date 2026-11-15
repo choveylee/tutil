@@ -4,17 +4,8 @@ import (
 	"crypto/cipher"
 	"fmt"
 
-	"github.com/tjfoc/gmsm/sm4"
+	"github.com/emmansun/gmsm/sm4"
 )
-
-// sm4CheckCbcIV reports an error unless iv is exactly one block long.
-func sm4CheckCbcIV(iv []byte, blockSize int) error {
-	if len(iv) != blockSize {
-		return fmt.Errorf("sm4 cbc: invalid IV length %d; expected %d bytes", len(iv), blockSize)
-	}
-
-	return nil
-}
 
 // Sm4EcbEncryptPKCS7 encrypts plaintext using SM4 in ECB mode with PKCS #7
 // padding. key must be 16 bytes. ECB mode is retained only for legacy
@@ -138,15 +129,15 @@ func Sm4CbcDecryptPKCS7(ciphertext, key, iv []byte) ([]byte, error) {
 	}
 
 	if len(ciphertext)%blockSize != 0 {
-		return nil, fmt.Errorf("sm4 cbc: ciphertext length %d is not a multiple of block size %d", len(ciphertext), blockSize)
+		return nil, fmt.Errorf("tutil: SM4 CBC ciphertext length %d must be a multiple of block size %d", len(ciphertext), blockSize)
 	}
 
 	blockMode := cipher.NewCBCDecrypter(block, iv)
 
-	plainBuf := make([]byte, len(ciphertext))
-	blockMode.CryptBlocks(plainBuf, ciphertext)
+	plaintextBuffer := make([]byte, len(ciphertext))
+	blockMode.CryptBlocks(plaintextBuffer, ciphertext)
 
-	plaintext, err := PKCS7UnPadding(plainBuf, blockSize)
+	plaintext, err := PKCS7UnPadding(plaintextBuffer, blockSize)
 	if err != nil {
 		return nil, err
 	}
@@ -195,18 +186,27 @@ func Sm4CbcDecryptZero(ciphertext, key, iv []byte) ([]byte, error) {
 	}
 
 	if len(ciphertext)%blockSize != 0 {
-		return nil, fmt.Errorf("sm4 cbc: ciphertext length %d is not a multiple of block size %d", len(ciphertext), blockSize)
+		return nil, fmt.Errorf("tutil: SM4 CBC ciphertext length %d must be a multiple of block size %d", len(ciphertext), blockSize)
 	}
 
 	blockMode := cipher.NewCBCDecrypter(block, iv)
 
-	plainBuf := make([]byte, len(ciphertext))
-	blockMode.CryptBlocks(plainBuf, ciphertext)
+	plaintextBuffer := make([]byte, len(ciphertext))
+	blockMode.CryptBlocks(plaintextBuffer, ciphertext)
 
-	plaintext, err := ZeroUnPadding(plainBuf)
+	plaintext, err := ZeroUnPadding(plaintextBuffer)
 	if err != nil {
 		return nil, err
 	}
 
 	return plaintext, nil
+}
+
+// sm4CheckCbcIV reports an error unless iv is exactly one block long.
+func sm4CheckCbcIV(iv []byte, blockSize int) error {
+	if len(iv) != blockSize {
+		return fmt.Errorf("tutil: SM4 CBC IV must contain %d bytes, got %d", blockSize, len(iv))
+	}
+
+	return nil
 }

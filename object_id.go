@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -51,12 +52,12 @@ func NewOidHexFromTimestamp(timestamp time.Time) string {
 // On failure it returns ZeroOid and a non-nil error.
 func ParseOid(id string) (Oid, error) {
 	if len(id) != 24 {
-		return ZeroOid, fmt.Errorf("oid: invalid hexadecimal length %d; expected 24 characters", len(id))
+		return ZeroOid, fmt.Errorf("tutil: ObjectID must contain 24 hexadecimal digits, got %d", len(id))
 	}
 
 	oidBytes, err := hex.DecodeString(id)
 	if err != nil {
-		return ZeroOid, fmt.Errorf("oid: invalid hexadecimal encoding: %w", err)
+		return ZeroOid, fmt.Errorf("tutil: decode ObjectID hexadecimal: %w", err)
 	}
 
 	var oid Oid
@@ -72,71 +73,71 @@ func ToOid(id string) Oid {
 	return oid
 }
 
-// Timestamp returns the UTC time with second precision encoded in the first four bytes of o.
-func (o Oid) Timestamp() time.Time {
-	unixSecs := binary.BigEndian.Uint32(o[0:4])
+// Timestamp returns the UTC time with second precision encoded in the first four bytes of oid.
+func (oid Oid) Timestamp() time.Time {
+	unixSecs := binary.BigEndian.Uint32(oid[0:4])
 
 	return time.Unix(int64(unixSecs), 0).UTC()
 }
 
-// IsZero reports whether o equals ZeroOid.
-func (o Oid) IsZero() bool {
-	return bytes.Equal(o[:], ZeroOid[:])
+// IsZero reports whether oid equals ZeroOid.
+func (oid Oid) IsZero() bool {
+	return bytes.Equal(oid[:], ZeroOid[:])
 }
 
 // GormDataType returns the GORM schema type used for raw ObjectID storage.
-func (o Oid) GormDataType() string {
+func (oid Oid) GormDataType() string {
 	return "binary(12)"
 }
 
 // Value implements driver.Valuer by returning the 12-byte binary ObjectID
 // representation.
-func (o Oid) Value() (driver.Value, error) {
-	return o[:], nil
+func (oid Oid) Value() (driver.Value, error) {
+	return oid[:], nil
 }
 
 // Scan implements sql.Scanner. A nil value maps to ZeroOid.
 // Accepted types are []byte of length 12 or a 24-digit hexadecimal string.
-func (o *Oid) Scan(val any) error {
-	if o == nil {
-		return fmt.Errorf("oid: Scan called with a nil *Oid receiver")
+func (oid *Oid) Scan(source any) error {
+	if oid == nil {
+		return errors.New("tutil: ObjectID receiver must not be nil")
 	}
 
-	if val == nil {
-		*o = ZeroOid
+	if source == nil {
+		*oid = ZeroOid
 
 		return nil
 	}
 
-	switch x := val.(type) {
+	switch value := source.(type) {
 	case []byte:
-		if len(x) != 12 {
-			return fmt.Errorf("oid: invalid binary length %d; expected 12 bytes", len(x))
+		if len(value) != 12 {
+			return fmt.Errorf("tutil: binary ObjectID must contain 12 bytes, got %d", len(value))
 		}
 
-		copy(o[:], x)
+		copy(oid[:], value)
 
 		return nil
 	case string:
-		oid, err := ParseOid(x)
+		parsedOid, err := ParseOid(value)
 		if err != nil {
 			return err
 		}
 
-		*o = oid
+		*oid = parsedOid
 
 		return nil
 	default:
-		return fmt.Errorf("oid: unsupported Scan source type %T; expected []byte or string", val)
+		return fmt.Errorf("tutil: ObjectID scan source must be []byte or string, got %T", source)
 	}
 }
 
-// Hex returns the canonical 24-character lowercase hexadecimal representation of o.
-func (o Oid) Hex() string {
-	return hex.EncodeToString(o[:])
+// Hex returns the canonical 24-character lowercase hexadecimal representation of oid.
+func (oid Oid) Hex() string {
+	return hex.EncodeToString(oid[:])
 }
 
 // String returns the same value as Hex.
-func (o Oid) String() string {
-	return o.Hex()
+func (oid Oid) String() string {
+	return oid.Hex()
 }

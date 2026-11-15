@@ -9,60 +9,60 @@ var (
 	randNum  = []byte("0123456789")
 )
 
-// RandCharStr returns a string of length n containing pseudo-random ASCII
-// letters and decimal digits using math/rand. If n is less than or equal to
+// RandCharStr returns length pseudo-random ASCII characters consisting of
+// letters and decimal digits using math/rand. If length is less than or equal to
 // zero, it returns an empty string. The result is not suitable for
 // cryptographic use.
-func RandCharStr(n int) string {
-	if n <= 0 {
+func RandCharStr(length int) string {
+	if length <= 0 {
 		return ""
 	}
 
-	data := make([]byte, n)
+	data := make([]byte, length)
 
 	charLen := len(randChar)
 
-	for i := range data {
-		data[i] = randChar[rand.Intn(charLen)]
+	for index := range data {
+		data[index] = randChar[rand.Intn(charLen)]
 	}
 
 	return string(data)
 }
 
-// RandNumStr returns a string of length n containing pseudo-random decimal
-// digits using math/rand. If n is less than or equal to zero, it returns an
+// RandNumStr returns length pseudo-random decimal digits
+// using math/rand. If length is less than or equal to zero, it returns an
 // empty string. The result is not suitable for cryptographic use.
-func RandNumStr(n int) string {
-	if n <= 0 {
+func RandNumStr(length int) string {
+	if length <= 0 {
 		return ""
 	}
 
-	data := make([]byte, n)
+	data := make([]byte, length)
 
 	digitLen := len(randNum)
 
-	for i := range data {
-		data[i] = randNum[rand.Intn(digitLen)]
+	for index := range data {
+		data[index] = randNum[rand.Intn(digitLen)]
 	}
 
 	return string(data)
 }
 
-// RandSourceStr returns a string of length n by sampling uniformly with
-// replacement from source using math/rand. If n is less than or equal to zero
+// RandSourceStr returns length bytes by sampling uniformly with
+// replacement from source using math/rand. If length is less than or equal to zero
 // or source is empty, it returns an empty string. The result is not suitable
 // for cryptographic use.
-func RandSourceStr(source []byte, n int) string {
-	if n <= 0 || len(source) == 0 {
+func RandSourceStr(source []byte, length int) string {
+	if length <= 0 || len(source) == 0 {
 		return ""
 	}
 
-	data := make([]byte, n)
+	data := make([]byte, length)
 
 	sourceLen := len(source)
 
-	for i := range data {
-		data[i] = source[rand.Intn(sourceLen)]
+	for index := range data {
+		data[index] = source[rand.Intn(sourceLen)]
 	}
 
 	return string(data)

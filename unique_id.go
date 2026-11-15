@@ -3,6 +3,7 @@ package tutil
 import (
 	"bytes"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"time"
 
@@ -31,8 +32,14 @@ func NewUid() Uid {
 
 // NewUidFromTimestamp constructs a ULID from timestamp interpreted in UTC with millisecond precision,
 // using ulid.DefaultEntropy as the random source.
+// Timestamps before the Unix epoch or outside the 48-bit millisecond range return ulid.ErrBigTime.
 // On failure (for example, timestamp outside the representable ULID range) it returns ZeroUid and a non-nil error.
 func NewUidFromTimestamp(timestamp time.Time) (Uid, error) {
+	// Check the original time before integer conversion can wrap an extreme date.
+	if timestamp.Before(time.Unix(0, 0)) || !timestamp.Before(time.UnixMilli(int64(ulid.MaxTime())+1)) {
+		return ZeroUid, ulid.ErrBigTime
+	}
+
 	milliSeconds := ulid.Timestamp(timestamp.UTC())
 
 	id, err := ulid.New(milliSeconds, ulid.DefaultEntropy())
@@ -47,12 +54,12 @@ func NewUidFromTimestamp(timestamp time.Time) (Uid, error) {
 // ULID produced by NewUidFromTimestamp.
 // On failure it returns an empty string and a non-nil error.
 func NewUidStrFromTimestamp(timestamp time.Time) (string, error) {
-	u, err := NewUidFromTimestamp(timestamp)
+	uid, err := NewUidFromTimestamp(timestamp)
 	if err != nil {
 		return "", err
 	}
 
-	return u.String(), nil
+	return uid.String(), nil
 }
 
 // ParseUid parses id as a 26-character ULID string using ulid.ParseStrict.
@@ -73,64 +80,64 @@ func ToUid(id string) Uid {
 	return uid
 }
 
-// Timestamp returns the UTC time with millisecond precision encoded in u.
-func (u Uid) Timestamp() time.Time {
-	return ulid.ULID(u).Timestamp()
+// Timestamp returns the UTC time with millisecond precision encoded in uid.
+func (uid Uid) Timestamp() time.Time {
+	return ulid.ULID(uid).Timestamp()
 }
 
-// IsZero reports whether u equals ZeroUid.
-func (u Uid) IsZero() bool {
-	return bytes.Equal(u[:], ZeroUid[:])
+// IsZero reports whether uid equals ZeroUid.
+func (uid Uid) IsZero() bool {
+	return bytes.Equal(uid[:], ZeroUid[:])
 }
 
 // GormDataType returns the GORM schema type used for raw ULID storage.
-func (u Uid) GormDataType() string {
+func (uid Uid) GormDataType() string {
 	return "binary(16)"
 }
 
 // Value implements driver.Valuer by returning the 16-byte binary ULID
 // representation.
-func (u Uid) Value() (driver.Value, error) {
-	return u[:], nil
+func (uid Uid) Value() (driver.Value, error) {
+	return uid[:], nil
 }
 
 // Scan implements sql.Scanner. A nil value maps to ZeroUid.
 // Accepted types are []byte of length 16 or a 26-character ULID string.
-func (u *Uid) Scan(val any) error {
-	if u == nil {
-		return fmt.Errorf("uid: Scan called with a nil *Uid receiver")
+func (uid *Uid) Scan(source any) error {
+	if uid == nil {
+		return errors.New("tutil: ULID receiver must not be nil")
 	}
 
-	if val == nil {
-		*u = ZeroUid
+	if source == nil {
+		*uid = ZeroUid
 
 		return nil
 	}
 
-	switch x := val.(type) {
+	switch value := source.(type) {
 	case []byte:
-		if len(x) != 16 {
-			return fmt.Errorf("uid: invalid binary length %d; expected 16 bytes", len(x))
+		if len(value) != 16 {
+			return fmt.Errorf("tutil: binary ULID must contain 16 bytes, got %d", len(value))
 		}
 
-		copy(u[:], x)
+		copy(uid[:], value)
 
 		return nil
 	case string:
-		uid, err := ParseUid(x)
+		parsedUid, err := ParseUid(value)
 		if err != nil {
 			return err
 		}
 
-		*u = uid
+		*uid = parsedUid
 
 		return nil
 	default:
-		return fmt.Errorf("uid: unsupported Scan source type %T; expected []byte or string", val)
+		return fmt.Errorf("tutil: ULID scan source must be []byte or string, got %T", source)
 	}
 }
 
-// String returns the canonical 26-character Crockford Base32 representation of u.
-func (u Uid) String() string {
-	return ulid.ULID(u).String()
+// String returns the canonical 26-character Crockford Base32 representation of uid.
+func (uid Uid) String() string {
+	return ulid.ULID(uid).String()
 }

@@ -23,6 +23,7 @@ func MysqlDsnEncode(dsn string) string {
 					break
 				}
 			}
+
 			break
 		}
 	}

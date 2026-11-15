@@ -9,25 +9,6 @@ import (
 	"strings"
 )
 
-// aesCbcResolveIV returns iv when it is exactly one block long, derives the
-// legacy default IV from key when iv is empty, and rejects all other IV
-// lengths.
-func aesCbcResolveIV(block cipher.Block, key, iv []byte) ([]byte, error) {
-	blockSize := block.BlockSize()
-	switch {
-	case len(iv) == blockSize:
-		return iv, nil
-	case len(iv) == 0:
-		if len(key) < blockSize {
-			return nil, fmt.Errorf("aes cbc: cannot derive the legacy default IV from a %d-byte key; need at least %d bytes", len(key), blockSize)
-		}
-
-		return key[:blockSize], nil
-	default:
-		return nil, fmt.Errorf("aes cbc: invalid IV length %d; expected 0 or %d bytes", len(iv), blockSize)
-	}
-}
-
 // AesEncrypt encrypts exactly one AES block without block chaining.
 // plaintext must be one full AES block, and key must be 16, 24, or 32 bytes.
 func AesEncrypt(plaintext, key []byte) ([]byte, error) {
@@ -38,7 +19,7 @@ func AesEncrypt(plaintext, key []byte) ([]byte, error) {
 
 	blockSize := block.BlockSize()
 	if len(plaintext) != blockSize {
-		return nil, fmt.Errorf("aes: invalid plaintext length %d; expected %d bytes", len(plaintext), blockSize)
+		return nil, fmt.Errorf("tutil: AES plaintext must contain %d bytes, got %d", blockSize, len(plaintext))
 	}
 
 	ciphertext := make([]byte, len(plaintext))
@@ -57,63 +38,13 @@ func AesDecrypt(ciphertext, key []byte) ([]byte, error) {
 
 	blockSize := block.BlockSize()
 	if len(ciphertext) != blockSize {
-		return nil, fmt.Errorf("aes: invalid ciphertext length %d; expected %d bytes", len(ciphertext), blockSize)
+		return nil, fmt.Errorf("tutil: AES ciphertext must contain %d bytes, got %d", blockSize, len(ciphertext))
 	}
 
 	plaintext := make([]byte, len(ciphertext))
 	block.Decrypt(plaintext, ciphertext)
 
 	return plaintext, nil
-}
-
-// ecbEncryptBlocks encrypts src into dst using ECB mode.
-// src must be block-aligned, and dst must be at least as long as src.
-func ecbEncryptBlocks(block cipher.Block, dst, src []byte) error {
-	blockSize := block.BlockSize()
-	if blockSize <= 0 {
-		return errors.New("ecb: block size must be positive")
-	}
-
-	if len(src)%blockSize != 0 {
-		return fmt.Errorf("ecb: encrypt input length %d is not a multiple of block size %d", len(src), blockSize)
-	}
-
-	if len(dst) < len(src) {
-		return fmt.Errorf("ecb: encrypt destination length %d is smaller than source length %d", len(dst), len(src))
-	}
-
-	for len(src) > 0 {
-		block.Encrypt(dst, src[:blockSize])
-		src = src[blockSize:]
-		dst = dst[blockSize:]
-	}
-
-	return nil
-}
-
-// ecbDecryptBlocks decrypts src into dst using ECB mode.
-// src must be block-aligned, and dst must be at least as long as src.
-func ecbDecryptBlocks(block cipher.Block, dst, src []byte) error {
-	blockSize := block.BlockSize()
-	if blockSize <= 0 {
-		return errors.New("ecb: block size must be positive")
-	}
-
-	if len(src)%blockSize != 0 {
-		return fmt.Errorf("ecb: decrypt input length %d is not a multiple of block size %d", len(src), blockSize)
-	}
-
-	if len(dst) < len(src) {
-		return fmt.Errorf("ecb: decrypt destination length %d is smaller than source length %d", len(dst), len(src))
-	}
-
-	for len(src) > 0 {
-		block.Decrypt(dst, src[:blockSize])
-		src = src[blockSize:]
-		dst = dst[blockSize:]
-	}
-
-	return nil
 }
 
 // ZeroPadding appends zero bytes to plaintext until its length is a multiple of
@@ -162,29 +93,29 @@ func PKCS7Padding(data []byte, blockSize int) []byte {
 // paddedData must be non-empty and its length must be a multiple of blockSize.
 func PKCS7UnPadding(paddedData []byte, blockSize int) ([]byte, error) {
 	if blockSize <= 0 || blockSize > 255 {
-		return nil, errors.New("pkcs7: block size must be between 1 and 255")
+		return nil, errors.New("tutil: PKCS #7 block size must be between 1 and 255 bytes")
 	}
 
 	textLen := len(paddedData)
 	if textLen == 0 {
-		return nil, errors.New("pkcs7: padded data must not be empty")
+		return nil, errors.New("tutil: PKCS #7 padded data must not be empty")
 	}
 
 	if textLen%blockSize != 0 {
-		return nil, fmt.Errorf("pkcs7: padded data length %d is not a multiple of block size %d", textLen, blockSize)
+		return nil, fmt.Errorf("tutil: PKCS #7 padded data length %d must be a multiple of block size %d", textLen, blockSize)
 	}
 
 	padLen := int(paddedData[textLen-1])
 	if padLen > textLen || padLen <= 0 || padLen > blockSize {
-		return nil, errors.New("pkcs7: padding length is invalid")
+		return nil, errors.New("tutil: PKCS #7 padding length must be between 1 and the block size")
 	}
 
 	startIndex := textLen - padLen
 	paddingByte := byte(padLen)
 
-	for i := startIndex; i < textLen; i++ {
-		if paddedData[i] != paddingByte {
-			return nil, errors.New("pkcs7: padding bytes are invalid")
+	for index := startIndex; index < textLen; index++ {
+		if paddedData[index] != paddingByte {
+			return nil, errors.New("tutil: PKCS #7 padding bytes must all match the padding length")
 		}
 	}
 
@@ -311,7 +242,7 @@ func AesCbcEncryptPKCS7(plaintext, key, iv []byte) ([]byte, error) {
 	ciphertext := make([]byte, len(plaintext))
 
 	if len(plaintext)%blockMode.BlockSize() != 0 {
-		return nil, fmt.Errorf("aes cbc: padded plaintext length %d is not a multiple of block size %d", len(plaintext), blockMode.BlockSize())
+		return nil, fmt.Errorf("tutil: AES CBC padded plaintext length %d must be a multiple of block size %d", len(plaintext), blockMode.BlockSize())
 	}
 
 	blockMode.CryptBlocks(ciphertext, plaintext)
@@ -339,7 +270,7 @@ func AesCbcDecryptPKCS7(ciphertext, key, iv []byte) ([]byte, error) {
 	plaintext := make([]byte, len(ciphertext))
 
 	if len(plaintext)%blockMode.BlockSize() != 0 {
-		return nil, fmt.Errorf("aes cbc: ciphertext length %d is not a multiple of block size %d", len(ciphertext), blockSize)
+		return nil, fmt.Errorf("tutil: AES CBC ciphertext length %d must be a multiple of block size %d", len(ciphertext), blockSize)
 	}
 
 	blockMode.CryptBlocks(plaintext, ciphertext)
@@ -374,7 +305,7 @@ func AesCbcEncryptZero(plaintext, key, iv []byte) ([]byte, error) {
 	ciphertext := make([]byte, len(plaintext))
 
 	if len(plaintext)%blockMode.BlockSize() != 0 {
-		return nil, fmt.Errorf("aes cbc: padded plaintext length %d is not a multiple of block size %d", len(plaintext), blockMode.BlockSize())
+		return nil, fmt.Errorf("tutil: AES CBC padded plaintext length %d must be a multiple of block size %d", len(plaintext), blockMode.BlockSize())
 	}
 
 	blockMode.CryptBlocks(ciphertext, plaintext)
@@ -402,7 +333,7 @@ func AesCbcDecryptZero(ciphertext, key, iv []byte) ([]byte, error) {
 	plaintext := make([]byte, len(ciphertext))
 
 	if len(plaintext)%blockMode.BlockSize() != 0 {
-		return nil, fmt.Errorf("aes cbc: ciphertext length %d is not a multiple of block size %d", len(ciphertext), blockSize)
+		return nil, fmt.Errorf("tutil: AES CBC ciphertext length %d must be a multiple of block size %d", len(ciphertext), blockSize)
 	}
 
 	blockMode.CryptBlocks(plaintext, ciphertext)
@@ -413,4 +344,73 @@ func AesCbcDecryptZero(ciphertext, key, iv []byte) ([]byte, error) {
 	}
 
 	return plaintext, nil
+}
+
+// aesCbcResolveIV returns iv when it is exactly one block long, derives the
+// legacy default IV from key when iv is empty, and rejects all other IV
+// lengths.
+func aesCbcResolveIV(block cipher.Block, key, iv []byte) ([]byte, error) {
+	blockSize := block.BlockSize()
+	switch {
+	case len(iv) == blockSize:
+		return iv, nil
+	case len(iv) == 0:
+		if len(key) < blockSize {
+			return nil, fmt.Errorf("tutil: AES key must contain at least %d bytes to derive the default IV, got %d", blockSize, len(key))
+		}
+
+		return key[:blockSize], nil
+	default:
+		return nil, fmt.Errorf("tutil: AES CBC IV must contain 0 or %d bytes, got %d", blockSize, len(iv))
+	}
+}
+
+// ecbEncryptBlocks encrypts source into destination using ECB mode.
+// source must be block-aligned, and destination must be at least as long as source.
+func ecbEncryptBlocks(block cipher.Block, destination, source []byte) error {
+	blockSize := block.BlockSize()
+	if blockSize <= 0 {
+		return errors.New("tutil: ECB block size must be positive")
+	}
+
+	if len(source)%blockSize != 0 {
+		return fmt.Errorf("tutil: ECB encryption input length %d must be a multiple of block size %d", len(source), blockSize)
+	}
+
+	if len(destination) < len(source) {
+		return fmt.Errorf("tutil: ECB encryption destination length %d must be at least the source length %d", len(destination), len(source))
+	}
+
+	for len(source) > 0 {
+		block.Encrypt(destination, source[:blockSize])
+		source = source[blockSize:]
+		destination = destination[blockSize:]
+	}
+
+	return nil
+}
+
+// ecbDecryptBlocks decrypts source into destination using ECB mode.
+// source must be block-aligned, and destination must be at least as long as source.
+func ecbDecryptBlocks(block cipher.Block, destination, source []byte) error {
+	blockSize := block.BlockSize()
+	if blockSize <= 0 {
+		return errors.New("tutil: ECB block size must be positive")
+	}
+
+	if len(source)%blockSize != 0 {
+		return fmt.Errorf("tutil: ECB decryption input length %d must be a multiple of block size %d", len(source), blockSize)
+	}
+
+	if len(destination) < len(source) {
+		return fmt.Errorf("tutil: ECB decryption destination length %d must be at least the source length %d", len(destination), len(source))
+	}
+
+	for len(source) > 0 {
+		block.Decrypt(destination, source[:blockSize])
+		source = source[blockSize:]
+		destination = destination[blockSize:]
+	}
+
+	return nil
 }
