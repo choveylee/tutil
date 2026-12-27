@@ -1,7 +1,6 @@
 package tutil
 
 import (
-	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -95,9 +94,13 @@ func GenSm2KeyPair() (string, string, error) {
 		return "", "", fmt.Errorf("tutil: generate SM2 key pair: %w", err)
 	}
 
+	publicKey, err := sm2.PublicKeyToECDH(&privateKey.PublicKey)
+	if err != nil {
+		return "", "", fmt.Errorf("tutil: encode SM2 public key: %w", err)
+	}
+
 	hexPrivateKey := hex.EncodeToString(privateKey.D.FillBytes(make([]byte, 32)))
-	publicKey := privateKey.PublicKey
-	hexPublicKey := hex.EncodeToString(elliptic.Marshal(publicKey.Curve, publicKey.X, publicKey.Y))
+	hexPublicKey := hex.EncodeToString(publicKey.Bytes())
 
 	return hexPrivateKey, hexPublicKey, nil
 }

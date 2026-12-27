@@ -47,7 +47,7 @@ func AesDecrypt(ciphertext, key []byte) ([]byte, error) {
 	return plaintext, nil
 }
 
-// ZeroPadding appends zero bytes to plaintext until its length is a multiple of
+// ZeroPadding copies plaintext and adds zeros until its length is a multiple of
 // blockSize. If the length is already aligned, it appends one full block of
 // zeros. It returns nil when blockSize is not positive.
 // Zero padding is lossy for plaintext that already ends in zero bytes.
@@ -58,9 +58,10 @@ func ZeroPadding(plaintext []byte, blockSize int) []byte {
 
 	padding := blockSize - len(plaintext)%blockSize
 
-	padText := bytes.Repeat([]byte{0}, padding)
+	padded := make([]byte, len(plaintext)+padding)
+	copy(padded, plaintext)
 
-	return append(plaintext, padText...)
+	return padded
 }
 
 // ZeroUnPadding removes trailing zero bytes from plaintext.
@@ -74,7 +75,7 @@ func ZeroUnPadding(plaintext []byte) ([]byte, error) {
 	return bytes.TrimRight(plaintext, "\x00"), nil
 }
 
-// PKCS7Padding appends PKCS #7 padding to data so that its length is a
+// PKCS7Padding copies data and adds PKCS #7 padding so that its length is a
 // multiple of blockSize.
 // It returns nil if blockSize is outside the PKCS #7 range [1, 255].
 func PKCS7Padding(data []byte, blockSize int) []byte {
@@ -84,9 +85,13 @@ func PKCS7Padding(data []byte, blockSize int) []byte {
 
 	padding := blockSize - len(data)%blockSize
 
-	padText := bytes.Repeat([]byte{byte(padding)}, padding)
+	padded := make([]byte, len(data)+padding)
+	copy(padded, data)
+	for i := len(data); i < len(padded); i++ {
+		padded[i] = byte(padding)
+	}
 
-	return append(data, padText...)
+	return padded
 }
 
 // PKCS7UnPadding removes PKCS #7 padding from paddedData.
